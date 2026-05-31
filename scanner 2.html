@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Билеты — онлайн</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Unbounded:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0d0d;--surface:#161616;--surface2:#1f1f1f;--border:#2a2a2a;
+  --accent:#e8ff47;--text:#f0f0f0;--muted:#666;--danger:#ff4444;--ok:#44ff88;
+}
+body{font-family:'IBM Plex Mono',monospace;background:var(--bg);color:var(--text);min-height:100vh}
+.header{background:var(--surface);border-bottom:1px solid var(--border);padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
+.logo{font-family:'Unbounded',sans-serif;font-size:12px;font-weight:700;color:var(--accent)}
+.online-dot{width:8px;height:8px;border-radius:50%;background:#44ff88;display:inline-block;margin-right:6px;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.offline .online-dot{background:var(--danger);animation:none}
+
+.tabs{display:flex;background:var(--surface);border-bottom:1px solid var(--border)}
+.tab{flex:1;padding:13px 4px;text-align:center;font-size:11px;font-family:'IBM Plex Mono',monospace;cursor:pointer;color:var(--muted);border:none;background:none;border-bottom:2px solid transparent;letter-spacing:.04em}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+.panel{display:none;padding:16px}
+.panel.active{display:block}
+
+label{font-size:11px;color:var(--muted);letter-spacing:.07em;display:block;margin-bottom:5px}
+input,textarea,select{width:100%;padding:10px 12px;font-size:13px;font-family:'IBM Plex Mono',monospace;border:1px solid var(--border);border-radius:6px;background:var(--surface2);color:var(--text);outline:none}
+input:focus,textarea:focus{border-color:var(--accent)}
+
+.btn{padding:10px 16px;font-size:12px;font-family:'IBM Plex Mono',monospace;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#000;cursor:pointer;font-weight:600;letter-spacing:.05em;width:100%;margin-top:10px}
+.btn.sec{background:transparent;color:var(--text);border-color:var(--border)}
+.btn.danger{background:transparent;color:var(--danger);border-color:var(--danger)}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 8px;text-align:center}
+.stat-num{font-size:24px;font-weight:700;font-family:'Unbounded',sans-serif}
+.stat-lbl{font-size:9px;color:var(--muted);margin-top:3px;letter-spacing:.07em}
+
+.result{border-radius:8px;padding:16px;text-align:center;margin:12px 0;font-size:14px;font-weight:600;display:none;line-height:1.7;font-family:'Unbounded',sans-serif}
+.result.ok{background:rgba(68,255,136,.1);color:var(--ok);border:1px solid rgba(68,255,136,.3)}
+.result.err{background:rgba(255,68,68,.1);color:var(--danger);border:1px solid rgba(255,68,68,.3)}
+
+video{width:100%;border-radius:8px;background:#000;display:none;margin-top:10px}
+
+.badge{font-size:10px;padding:2px 7px;border-radius:4px;font-weight:600;letter-spacing:.05em}
+.badge-ok{background:rgba(68,255,136,.15);color:var(--ok);border:1px solid rgba(68,255,136,.3)}
+.badge-used{background:rgba(255,68,68,.12);color:var(--danger);border:1px solid rgba(255,68,68,.3)}
+
+.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th{padding:8px 10px;text-align:left;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border);background:var(--surface2);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:var(--surface2)}
+
+.loader{text-align:center;padding:30px;color:var(--muted);font-size:12px}
+.empty{text-align:center;color:var(--muted);font-size:12px;padding:40px 0}
+
+/* PRINT */
+.ticket-print{background:#fff;border:2px solid #111;border-radius:10px;display:flex;overflow:hidden;margin:12px 0;page-break-inside:avoid;color:#000}
+.ticket-left{flex:1;padding:16px;border-right:2px dashed #ccc}
+.ticket-right{width:130px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;gap:6px}
+.tl{font-size:10px;color:#888;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;font-family:monospace}
+.tv{font-size:13px;color:#000;font-weight:700;font-family:monospace}
+.t-event{font-size:17px;font-weight:800;color:#000;margin-bottom:10px;font-family:'Unbounded',sans-serif}
+.t-code{font-size:9px;color:#bbb;font-family:monospace;margin-top:8px;word-break:break-all}
+
+.url-setup{background:rgba(232,255,71,.07);border:1px solid rgba(232,255,71,.3);border-radius:8px;padding:14px;margin-bottom:14px}
+.url-setup label{color:var(--accent)}
+
+@media print{
+  .tabs,.no-print,.header{display:none!important}
+  .panel{display:block!important;padding:0}
+  #tab-gen,#tab-scan,#tab-list,#tab-setup{display:none!important}
+  #tab-print{display:block!important}
+  body{background:#fff}
+}
+</style>
+</head>
+<body>
+
+<div class="header no-print">
+  <div class="logo">🎫 TICKET SYSTEM</div>
+  <div id="conn-status" style="font-size:11px;color:var(--muted)"><span class="online-dot"></span>жүктелуде...</div>
+</div>
+
+<div class="tabs no-print">
+  <button class="tab active" onclick="go('gen')">✏️ ЖАСАУ</button>
+  <button class="tab" onclick="go('scan')">📷 СКАН</button>
+  <button class="tab" onclick="go('list')">📋 ТІЗІМ</button>
+  <button class="tab" onclick="go('print')">🖨️ БАСЫП</button>
+  <button class="tab" onclick="go('setup')">⚙️ БАПТАУ</button>
+</div>
+
+<!-- ЖАСАУ -->
+<div id="tab-gen" class="panel active">
+  <div class="card">
+    <label>ҚОНАҚТАР АТТАРЫ (үтірмен немесе жолмен)</label>
+    <textarea id="g-names" rows="5" placeholder="Айгерим Сейткали&#10;Боря Иванов, Коля Петров&#10;..." style="margin-bottom:10px;resize:vertical"></textarea>
+    <label>МЕРОПРИЯТИЕ</label>
+    <input id="g-event" value="Концерт" style="margin-bottom:8px"/>
+    <label>КҮНІ</label>
+    <input id="g-date" value="1 июня 2025, 19:00" style="margin-bottom:8px"/>
+    <label>ОРНЫ</label>
+    <input id="g-place" value="Алматы" style="margin-bottom:10px"/>
+    <button class="btn" onclick="createTickets()">БИЛЕТТЕР ЖАСАУ</button>
+  </div>
+  <div id="gen-result"></div>
+</div>
+
+<!-- СКАН -->
+<div id="tab-scan" class="panel">
+  <div class="stats">
+    <div class="stat"><div class="stat-num" id="s-total">—</div><div class="stat-lbl">БАРЛЫҒЫ</div></div>
+    <div class="stat"><div class="stat-num" id="s-used" style="color:var(--danger)">—</div><div class="stat-lbl">ӨТТІ</div></div>
+    <div class="stat"><div class="stat-num" id="s-left" style="color:var(--ok)">—</div><div class="stat-lbl">КҮТЕМІЗ</div></div>
+    <div class="stat"><div class="stat-num" id="s-pct" style="color:var(--accent)">—</div><div class="stat-lbl">КЕЛДІ</div></div>
+  </div>
+
+  <button onclick="toggleCam()" id="cam-btn" class="btn sec">📷 КАМЕРАНЫ ҚОСУ</button>
+  <video id="video" autoplay playsinline></video>
+  <canvas id="canvas" style="display:none"></canvas>
+  <p id="cam-status" style="font-size:11px;color:var(--muted);text-align:center;margin-top:8px"></p>
+  <div class="result" id="scan-result"></div>
+
+  <div class="card" style="margin-top:14px">
+    <label>КОД ҚОЛ ЖАЗБАСЫ</label>
+    <input id="manual-code" type="text" placeholder="TICKET-XXXXXXXX" style="margin-bottom:8px;font-family:'IBM Plex Mono',monospace"/>
+    <button onclick="checkManual()" class="btn sec" style="margin-top:0">ТЕКСЕРУ</button>
+  </div>
+
+  <button class="btn sec" style="margin-top:6px" onclick="loadStats()">🔄 ЖАҢАРТУ</button>
+</div>
+
+<!-- ТІЗІМ -->
+<div id="tab-list" class="panel">
+  <div style="display:flex;gap:8px;margin-bottom:12px">
+    <input id="search-input" type="text" placeholder="Іздеу..." oninput="filterList()" style="flex:1"/>
+    <select id="filter-sel" onchange="filterList()" style="width:auto;min-width:100px">
+      <option value="all">Барлығы</option>
+      <option value="active">Активті</option>
+      <option value="used">Өтті</option>
+    </select>
+  </div>
+  <div id="list-area"><div class="loader">Жүктелуде...</div></div>
+  <button class="btn danger" style="margin-top:10px" onclick="deleteAll()">🗑 БАРЛЫҒЫН ӨШУ</button>
+</div>
+
+<!-- БАСЫП ШЫҒАРУ -->
+<div id="tab-print" class="panel">
+  <div class="no-print" style="margin-bottom:12px">
+    <button onclick="window.print()" class="btn">🖨️ БАРЛЫҒЫН БАСЫП ШЫҒАРУ</button>
+  </div>
+  <div id="print-area"><div class="loader">Жүктелуде...</div></div>
+</div>
+
+<!-- БАПТАУ -->
+<div id="tab-setup" class="panel">
+  <div class="url-setup">
+    <label>APPS SCRIPT URL (міндетті!)</label>
+    <input id="api-url" type="text" placeholder="https://script.google.com/macros/s/XXXXXX/exec" style="margin-bottom:10px"/>
+    <button class="btn" onclick="saveUrl()">САҚТАУ</button>
+  </div>
+
+  <div class="card">
+    <p style="font-size:12px;color:var(--muted);line-height:1.8">
+      <strong style="color:var(--text)">Қалай баптайды:</strong><br>
+      1. Google Sheets-те: Расширения → Apps Script<br>
+      2. Code.gs файлын ашып, кодты қой<br>
+      3. Развернуть → Новое развертывание<br>
+      4. Тип: Веб-приложение, доступ: Все<br>
+      5. URL-ді көшіріп жоғарыдағы жолға қой<br>
+      6. «Сақтау» батырмасын бас
+    </p>
+  </div>
+
+  <div class="card" id="url-test-result" style="display:none"></div>
+  <button class="btn sec" onclick="testConnection()">🔌 БАЙЛАНЫСТЫ ТЕКСЕРУ</button>
+</div>
+
+<script>
+// ============================================================
+//  ⬇️ МЫНАны ӨЗІНІҢ URL-ІНЕ АУЫСТЫР:
+var APPS_SCRIPT_URL = localStorage.getItem('as_url') || '';
+// ============================================================
+
+var allTickets = {};
+var stream = null, scanning = false;
+
+function saveUrl() {
+  var url = document.getElementById('api-url').value.trim();
+  if (!url) { alert('URL енгіз!'); return; }
+  APPS_SCRIPT_URL = url;
+  localStorage.setItem('as_url', url);
+  setStatus(true, 'URL сақталды');
+  testConnection();
+}
+
+function setStatus(ok, msg) {
+  var el = document.getElementById('conn-status');
+  el.innerHTML = '<span class="online-dot' + (ok ? '' : ' offline') + '" style="background:' + (ok ? 'var(--ok)' : 'var(--danger)') + '"></span>' + msg;
+}
+
+async function api(params) {
+  if (!APPS_SCRIPT_URL) { setStatus(false, 'URL жоқ — Баптауды тексер'); throw new Error('No URL'); }
+  try {
+    var qs = Object.keys(params).map(k => k + '=' + encodeURIComponent(params[k])).join('&');
+    var res = await fetch(APPS_SCRIPT_URL + '?' + qs);
+    var data = await res.json();
+    return data;
+  } catch(e) {
+    setStatus(false, 'Байланыс жоқ'); throw e;
+  }
+}
+
+async function testConnection() {
+  try {
+    setStatus(null, 'Тексеруде...');
+    var res = await api({ action: 'stats' });
+    var el = document.getElementById('url-test-result');
+    el.style.display = 'block';
+    if (res.ok) {
+      setStatus(true, 'Онлайн · ' + res.total + ' билет');
+      el.innerHTML = '<div style="color:var(--ok);font-size:12px">✅ Байланыс жұмыс істейді! ' + res.total + ' билет табылды.</div>';
+    } else {
+      setStatus(false, 'Қате');
+      el.innerHTML = '<div style="color:var(--danger);font-size:12px">❌ ' + res.msg + '</div>';
+    }
+  } catch(e) {
+    var el = document.getElementById('url-test-result');
+    el.style.display = 'block';
+    el.innerHTML = '<div style="color:var(--danger);font-size:12px">❌ Байланыс жоқ. URL дұрыс па?</div>';
+  }
+}
+
+async function loadStats() {
+  try {
+    var res = await api({ action: 'stats' });
+    if (res.ok) {
+      document.getElementById('s-total').textContent = res.total;
+      document.getElementById('s-used').textContent = res.used;
+      document.getElementById('s-left').textContent = res.left;
+      document.getElementById('s-pct').textContent = res.total ? Math.round(res.used / res.total * 100) + '%' : '0%';
+      setStatus(true, 'Онлайн · ' + res.total + ' билет');
+    }
+  } catch(e) {}
+}
+
+async function createTickets() {
+  var raw = document.getElementById('g-names').value;
+  var names = raw.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+  if (!names.length) { alert('Атты жаз'); return; }
+
+  var res_el = document.getElementById('gen-result');
+  res_el.innerHTML = '<div class="card" style="text-align:center;color:var(--muted);font-size:12px">Жасалуда...</div>';
+
+  try {
+    var res = await api({
+      action: 'create',
+      names: names.join(','),
+      event: document.getElementById('g-event').value,
+      date: document.getElementById('g-date').value,
+      place: document.getElementById('g-place').value
+    });
+
+    if (res.ok) {
+      res_el.innerHTML = '<div class="card" style="background:rgba(68,255,136,.08);border-color:rgba(68,255,136,.3);color:var(--ok);text-align:center">Жасалды: <strong>' + res.created + '</strong> билет<br><span style="font-size:11px;opacity:.7">Google Sheets-ке жазылды</span></div>';
+      document.getElementById('g-names').value = '';
+      setTimeout(() => { res_el.innerHTML = ''; }, 4000);
+    } else {
+      res_el.innerHTML = '<div class="card" style="color:var(--danger)">' + res.msg + '</div>';
+    }
+  } catch(e) {
+    res_el.innerHTML = '<div class="card" style="color:var(--danger)">Байланыс қатесі</div>';
+  }
+}
+
+async function scanTicket(code) {
+  if (!code) return;
+  var el = document.getElementById('scan-result');
+  el.className = 'result'; el.style.display = 'block'; el.textContent = 'Тексеруде...';
+
+  try {
+    var res = await api({ action: 'scan', code: code });
+    el.className = 'result ' + (res.ok ? 'ok' : 'err');
+    el.textContent = res.msg;
+    if (res.ok && navigator.vibrate) navigator.vibrate([100, 50, 100]);
+    loadStats();
+  } catch(e) {
+    el.className = 'result err'; el.textContent = 'Байланыс қатесі';
+  }
+  setTimeout(() => { el.style.display = 'none'; }, 4000);
+}
+
+function checkManual() {
+  var code = document.getElementById('manual-code').value.trim().toUpperCase();
+  if (!code) return;
+  scanTicket(code);
+  document.getElementById('manual-code').value = '';
+}
+
+async function toggleCam() {
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop()); stream = null; scanning = false;
+    document.getElementById('video').style.display = 'none';
+    document.getElementById('cam-btn').textContent = '📷 КАМЕРАНЫ ҚОСУ';
+    document.getElementById('cam-status').textContent = '';
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    var v = document.getElementById('video'); v.srcObject = stream; v.style.display = 'block';
+    document.getElementById('cam-btn').textContent = '⏹ ТОҚТАТУ';
+    document.getElementById('cam-status').textContent = 'QR-кодты наведи...';
+    scanning = true; requestAnimationFrame(scanFrame);
+  } catch(e) {
+    document.getElementById('cam-status').textContent = 'Камераға рұқсат жоқ — қол енгізуді қолдан';
+  }
+}
+
+function scanFrame() {
+  if (!scanning) return;
+  var v = document.getElementById('video'), c = document.getElementById('canvas');
+  if (v.readyState === v.HAVE_ENOUGH_DATA) {
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0);
+    var img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    var code = jsQR(img.data, img.width, img.height);
+    if (code) {
+      scanTicket(code.data);
+      scanning = false;
+      setTimeout(() => { if (stream) { scanning = true; requestAnimationFrame(scanFrame); } }, 3000);
+      return;
+    }
+  }
+  requestAnimationFrame(scanFrame);
+}
+
+async function loadList() {
+  document.getElementById('list-area').innerHTML = '<div class="loader">Жүктелуде...</div>';
+  try {
+    var res = await api({ action: 'getAll' });
+    if (res.ok) {
+      allTickets = res.tickets;
+      filterList();
+    }
+  } catch(e) {
+    document.getElementById('list-area').innerHTML = '<div class="empty">Байланыс қатесі</div>';
+  }
+}
+
+function filterList() {
+  var q = (document.getElementById('search-input').value || '').toLowerCase();
+  var f = document.getElementById('filter-sel').value;
+  var el = document.getElementById('list-area');
+  var all = Object.entries(allTickets);
+  if (q) all = all.filter(([id, t]) => t.name.toLowerCase().includes(q) || id.toLowerCase().includes(q));
+  if (f === 'active') all = all.filter(([, t]) => !t.used);
+  if (f === 'used') all = all.filter(([, t]) => t.used);
+  if (!all.length) { el.innerHTML = '<div class="empty">Билет жоқ</div>'; return; }
+  all.sort((a, b) => (a[1].seq || 0) - (b[1].seq || 0));
+  el.innerHTML = '<div class="table-wrap"><table><thead><tr><th>#</th><th>АТЫ</th><th>КОД</th><th>СТАТУС</th><th>КІРГЕН УАҚЫТ</th><th></th></tr></thead><tbody>' +
+    all.map(([id, t]) => `<tr>
+      <td style="color:var(--muted)">${t.seq || ''}</td>
+      <td style="font-weight:600">${t.name}</td>
+      <td style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted)">${id}</td>
+      <td><span class="badge ${t.used ? 'badge-used' : 'badge-ok'}">${t.used ? 'ӨТТІ' : 'АКТИВТІ'}</span></td>
+      <td style="font-size:10px;color:var(--muted)">${t.used ? t.usedAt : '—'}</td>
+      <td><button onclick="resetOne('${id}')" style="font-size:10px;padding:3px 8px;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:4px;cursor:pointer;font-family:inherit">↺</button></td>
+    </tr>`).join('') + '</tbody></table></div>';
+}
+
+async function resetOne(id) {
+  if (!allTickets[id]) return;
+  if (!confirm('Статусты қалпына келтіру: ' + allTickets[id].name + '?')) return;
+  var res = await api({ action: 'reset', code: id });
+  if (res.ok) { await loadList(); }
+}
+
+async function deleteAll() {
+  if (!confirm('БАРЛЫҚ БИЛЕТТЕРДІ ӨШУ?')) return;
+  var res = await api({ action: 'deleteAll' });
+  if (res.ok) { allTickets = {}; filterList(); loadStats(); }
+}
+
+async function loadPrint() {
+  var el = document.getElementById('print-area');
+  el.innerHTML = '<div class="loader">Жүктелуде...</div>';
+  try {
+    var res = await api({ action: 'getAll' });
+    if (!res.ok || !Object.keys(res.tickets).length) { el.innerHTML = '<div class="empty">Билет жоқ</div>'; return; }
+    el.innerHTML = '';
+    var entries = Object.entries(res.tickets).sort((a, b) => (a[1].seq || 0) - (b[1].seq || 0));
+    entries.forEach(([id, t]) => {
+      var wrap = document.createElement('div');
+      wrap.className = 'ticket-print';
+      wrap.innerHTML = `
+        <div class="ticket-left">
+          <div class="t-event">${t.event || 'Концерт'}</div>
+          <div class="tl">Гость</div><div class="tv">${t.name}</div>
+          <div style="margin-top:7px"><div class="tl">Дата</div><div class="tv">${t.date || ''}</div></div>
+          <div style="margin-top:7px"><div class="tl">Место</div><div class="tv">${t.place || ''}</div></div>
+          <div class="t-code">${id}</div>
+        </div>
+        <div class="ticket-right">
+          <div class="tl">Вход</div>
+          <div id="qr-${id}"></div>
+          <div style="font-size:9px;color:#aaa;font-family:monospace;text-align:center;word-break:break-all">${id}</div>
+        </div>`;
+      el.appendChild(wrap);
+      new QRCode(document.getElementById('qr-' + id), { text: id, width: 96, height: 96, correctLevel: QRCode.CorrectLevel.H });
+    });
+  } catch(e) {
+    el.innerHTML = '<div class="empty">Байланыс қатесі</div>';
+  }
+}
+
+function go(tab) {
+  document.querySelectorAll('.tab').forEach((el, i) => el.classList.toggle('active', ['gen','scan','list','print','setup'][i] === tab));
+  document.querySelectorAll('.panel').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  if (tab === 'scan') loadStats();
+  if (tab === 'list') loadList();
+  if (tab === 'print') loadPrint();
+  if (tab !== 'scan' && stream) { stream.getTracks().forEach(t => t.stop()); stream = null; scanning = false; document.getElementById('video').style.display = 'none'; }
+}
+
+// Инициализация
+window.addEventListener('load', () => {
+  var saved = localStorage.getItem('as_url');
+  if (saved) {
+    APPS_SCRIPT_URL = saved;
+    document.getElementById('api-url').value = saved;
+    testConnection();
+  } else {
+    setStatus(false, 'URL орнатылмаған');
+    go('setup');
+  }
+});
+</script>
+</body>
+</html>
